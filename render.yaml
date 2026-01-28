@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: emotion-detection-backend
+    env: docker
+    dockerContext: backend
+    dockerfilePath: Dockerfile
+    plan: starter # DeepFace needs at least 512MB-1GB RAM, 'starter' is safer than 'free'
+    envVars:
+      - key: PORT
+        value: 8000
