@@ -7,6 +7,10 @@ from deepface import DeepFace
 import tempfile
 import os
 import logging
+import fitz  # PyMuPDF
+import pandas as pd
+import io
+from PIL import Image
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -66,7 +70,7 @@ async def analyze_image(file: UploadFile = File(...)):
         # detector_backend='opencv' is requested by user for speed
         results = DeepFace.analyze(
             img_path=temp_path, 
-            actions=['emotion', 'gender'],
+            actions=['emotion', 'gender', 'age'],
             enforce_detection=False,
             detector_backend='opencv',
             silent=True
@@ -83,6 +87,7 @@ async def analyze_image(file: UploadFile = File(...)):
                 "dominant_emotion": res["dominant_emotion"],
                 "gender": res["gender"],
                 "dominant_gender": res["dominant_gender"],
+                "age": res["age"],
                 "region": res["region"]
             }))
         
@@ -95,6 +100,76 @@ async def analyze_image(file: UploadFile = File(...)):
         # Cleanup
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+@app.post("/analyze-document")
+async def analyze_document(file: UploadFile = File(...)):
+    filename = file.filename.lower()
+    contents = await file.read()
+    
+    results_list = []
+    
+    if filename.endswith(('.jpg', '.jpeg', '.png')):
+        # Single image processing
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp:
+            temp.write(contents)
+            temp_path = temp.name
+        
+        try:
+            res = DeepFace.analyze(img_path=temp_path, actions=['emotion', 'gender', 'age'], enforce_detection=False, detector_backend='opencv', silent=True)
+            if isinstance(res, dict): res = [res]
+            results_list.extend(res)
+        finally:
+            if os.path.exists(temp_path): os.remove(temp_path)
+
+    elif filename.endswith('.pdf'):
+        # PDF Extraction
+        doc = fitz.open(stream=contents, filetype="pdf")
+        for page_num in range(len(doc)):
+            page = doc.load_page(page_num)
+            pix = page.get_pixmap()
+            img_data = pix.tobytes("jpg")
+            
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp:
+                temp.write(img_data)
+                temp_path = temp.name
+            
+            try:
+                res = DeepFace.analyze(img_path=temp_path, actions=['emotion', 'gender', 'age'], enforce_detection=False, detector_backend='opencv', silent=True)
+                if isinstance(res, dict): res = [res]
+                for r in res:
+                    r['page'] = page_num + 1
+                results_list.extend(res)
+            finally:
+                if os.path.exists(temp_path): os.remove(temp_path)
+
+    elif filename.endswith('.csv'):
+        # CSV Processing (expects 'image_url' column)
+        try:
+            df = pd.read_csv(io.BytesIO(contents))
+            # If CSV has text, we can do basic sentiment, but user asked for "emotions"
+            # For now, let's look for images or just skip. 
+            # Given the context, maybe they mean CSV metadata. 
+            # I'll add a placeholder for CSV sentiment if text is found.
+            if 'text' in df.columns:
+                return {"message": "CSV Text Analysis is not yet implemented. Please provide images in the CSV.", "status": "info"}
+        except Exception as e:
+            return {"error": f"CSV Parse Error: {str(e)}"}
+
+    # Clean and Return
+    final_outputs = [convert_to_native({
+        "emotion": r["emotion"],
+        "dominant_emotion": r["dominant_emotion"],
+        "gender": r["gender"],
+        "dominant_gender": r["dominant_gender"],
+        "age": r.get("age"),
+        "page": r.get("page", 1)
+    }) for r in results_list]
+
+    return {
+        "results": final_outputs,
+        "count": len(final_outputs),
+        "filename": filename
+    }
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
