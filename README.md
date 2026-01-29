@@ -17,7 +17,7 @@ DeepMood is a high-performance, real-time facial analysis suite that combines de
 
 ## 🛠️ Tech Stack
 
-- **AI Core**: MediaPipe (Face Mesh), DeepFace (Emotion & Demographics), TensorFlow.
+- **AI/ML**: MediaPipe (Task-Vision Face Mesh), DeepFace (VGG-Face, Emotion, Age, Gender), TensorFlow, OpenCV.
 - **Backend API**: FastAPI (Python), Uvicorn, PyMuPDF (Document analysis).
 - **Frontend Engine**: React 18, Vite, Framer Motion (Animations), Recharts (Analytics).
 - **Icons & UI**: Lucide React, Custom Vanilla CSS Glassmorphism.
