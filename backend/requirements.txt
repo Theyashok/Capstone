@@ -4,8 +4,11 @@ uvicorn[standard]
 opencv-python
 tensorflow
 keras
-numpy
+numpy<2
 pandas
 python-multipart
 deepface
 tf-keras
+pymupdf
+openai
+python-dotenv
